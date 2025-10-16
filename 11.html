@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Визуализация F(X1, X2) = X1^2 + 4·X2^2 + 1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --border: #e5e7eb;
+    --card: #f9fafb;
+    --gap: 16px;
+    --radius: 10px;
+    --font: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    --base-font-size: 14px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: var(--base-font-size);
+    margin: 0;
+  }
+
+  .page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  header h1 {
+    font-size: 20px;
+    margin: 0 0 8px 0;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  header p {
+    margin: 0 0 16px 0;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .controls label {
+    font-weight: 600;
+  }
+
+  .controls .value {
+    min-width: 2ch;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .controls input[type="range"] {
+    width: 240px;
+    accent-color: var(--accent);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--gap);
+  }
+
+  @media (max-width: 900px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .chart-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart-title {
+    font-weight: 600;
+    margin: 0 0 8px 6px;
+    color: var(--fg);
+  }
+
+  .chart {
+    width: 100%;
+    height: 100%;
+    min-height: 380px;
+  }
+
+  footer {
+    margin-top: 18px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* Скрыть логотип Plotly в тулбаре */
+  .modebar-btn--logo {
+    display: none !important;
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Интерактивная визуализация F(X1, X2) = X1² + 4·X2² + 1</h1>
+      <p>Изучайте поверхность и линии уровня. Сдвиньте слайдер L, чтобы изменить диапазоны по осям X1 и X2 на [-L, L].</p>
+    </header>
+
+    <section class="controls" aria-label="Панель управления диапазоном">
+      <label for="rangeL">Диапазон L:</label>
+      <input id="rangeL" type="range" min="2" max="10" step="1" value="5" aria-valuemin="2" aria-valuemax="10" aria-valuenow="5" />
+      <span>[-L, L] = [-<span id="valL" class="value" aria-live="polite">5</span>, <span class="value" id="valLR">5</span>]</span>
+    </section>
+
+    <section class="grid" aria-label="Галерея графиков">
+      <div class="chart-card" aria-labelledby="title3d">
+        <h2 id="title3d" class="chart-title">3D поверхность F(X1, X2) = X1² + 4X2² + 1</h2>
+        <div id="plot3d" class="chart" role="img" aria-label="Трёхмерная поверхность функции с возможностью вращения и масштабирования"></div>
+      </div>
+
+      <div class="chart-card" aria-labelledby="title2d">
+        <h2 id="title2d" class="chart-title">Линии уровня F(X1, X2)</h2>
+        <div id="plot2d" class="chart" role="img" aria-label="Двумерный контурный график линий уровня функции"></div>
+      </div>
+    </section>
+
+    <footer>
+      Подсказка: наведите мышь на графики, чтобы увидеть точные значения X1, X2 и F(X1, X2). Перетаскивайте 3D-график для вращения, используйте колёсико для масштабирования.
+    </footer>
+  </div>
+
+<script>
+  // ==============================
+  // Конфигурируемые константы
+  // ==============================
+
+  // Массив уровней для 2D-контурного графика (точные значения уровней)
+  // Измените этот массив, чтобы задать свои уровни:
+  const CONTOUR_LEVELS = [2, 3, 5, 10, 20, 30, 40];
+
+  // Начальное значение L (диапазон по осям X1 и X2: [-L, L])
+  const INITIAL_L = 5;
+
+  // Размер сетки (N x N). Минимум 150x150 согласно требованиям.
+  // Увеличение N даст более гладкую поверхность, но потребует больше ресурсов.
+  const GRID_RESOLUTION = 150;
+
+  // Цветовая шкала для 3D поверхности:
+  const COLOR_SCALE = 'Viridis';
+
+  // Общая конфигурация Plotly (лайт-тема, без логотипа, отзывчивость)
+  const PLOT_CONFIG = {
+    responsive: true,
+    displaylogo: false,
+    toImageButtonOptions: { filename: 'fx1x2-visualization' }
+  };
+
+  // uirevision фиксирует камеру/масштаб между обновлениями данных
+  const UI_REVISION_TOKEN = 'keep-interactions';
+
+  // ==============================
+  // Вспомогательные функции
+  // ==============================
+
+  // Генерация равномерной сетки значений от -L до L включительно
+  function linspaceNegPos(L, n) {
+    const arr = new Array(n);
+    const step = (2 * L) / (n - 1);
+    for (let i = 0; i < n; i++) {
+      arr[i] = -L + i * step;
+    }
+    return arr;
+  }
+
+  // Вычисляем F(X1, X2) = X1^2 + 4*X2^2 + 1 на сетке
+  function computeGrid(L, n) {
+    const xs = linspaceNegPos(L, n);
+    const ys = linspaceNegPos(L, n);
+    // Z - массив массивов размером n x n (Plotly ожидает Z[j][i] как значение в (x[i], y[j]))
+    const Z = new Array(n);
+    for (let j = 0; j < n; j++) {
+      const y = ys[j];
+      const row = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = xs[i];
+        row[i] = x * x + 4 * y * y + 1;
+      }
+      Z[j] = row;
+    }
+    return { xs, ys, Z };
+  }
+
+  // Формируем данные для 3D поверхности
+  function build3DSurfaceData(xs, ys, Z) {
+    return [{
+      type: 'surface',
+      x: xs,        // ось X1
+      y: ys,        // ось X2
+      z: Z,         // значения F
+      colorscale: COLOR_SCALE,
+      showscale: true,
+      hovertemplate: 'X1=%{x:.2f}<br>X2=%{y:.2f}<br>F=%{z:.2f}<extra></extra>',
+      // Включаем контуры по оси z и их проекцию на плоскость z = z_min.
+      // Для данной функции минимальное значение F равно 1 при (0,0),
+      // поэтому проекция окажется на плоскости z = 1, как и требуется.
+      contours: {
+        z: {
+          show: true,
+          usecolormap: true,
+          highlightcolor: '#111',
+          project: { z: true },
+          // Ниже можно ограничить диапазон видимых контуров на поверхности:
+          start: 2,
+          end: 40,
+          size: 2
+        }
+      },
+      // Небольшое сглаживание сетки для визуальной аккуратности
+      // (можно убрать при необходимости строгой дискретизации):
+      connectgaps: true
+    }];
+  }
+
+  // Формируем данные для 2D контуров с точными уровнями (каждый уровень — отдельный трейс)
+  // Используем autocontour: false и одинаковую Z, но с start=end=<уровень>.
+  function build2DContourData(xs, ys, Z, levels) {
+    const traces = [];
+    for (const level of levels) {
+      traces.push({
+        type: 'contour',
+        x: xs,
+        y: ys,
+        z: Z,
+        autocontour: false,
+        contours: {
+          coloring: 'none',   // только линии, без заливки
+          start: level,
+          end: level,
+          size: 1,
+          showlabels: true
+        },
+        line: { color: '#1f2937', width: 1.5 },
+        hovertemplate: 'X1=%{x:.2f}<br>X2=%{y:.2f}<br>F=%{z:.2f}<extra>F=' + level + '</extra>',
+        name: 'F=' + level,
+        showscale: false
+      });
+    }
+    return traces;
+  }
+
+  // Создаём/обновляем 3D график
+  function render3D(xs, ys, Z) {
+    const data = build3DSurfaceData(xs, ys, Z);
+
+    // Вычислим минимальное и максимальное значение F для корректного диапазона оси Z
+    let zMin = Infinity, zMax = -Infinity;
+    for (let j = 0; j < Z.length; j++) {
+      for (let i = 0; i < Z[j].length; i++) {
+        const v = Z[j][i];
+        if (v < zMin) zMin = v;
+        if (v > zMax) zMax = v;
+      }
+    }
+
+    const layout = {
+      title: { text: '3D поверхность F(X1, X2) = X1^2 + 4X2^2 + 1', font: { size: 16 } },
+      uirevision: UI_REVISION_TOKEN,
+      scene: {
+        xaxis: { title: 'X1', backgroundcolor: '#f9fafb', gridcolor: '#e5e7eb', zerolinecolor: '#e5e7eb' },
+        yaxis: { title: 'X2', backgroundcolor: '#f9fafb', gridcolor: '#e5e7eb', zerolinecolor: '#e5e7eb' },
+        zaxis: { title: 'F', backgroundcolor: '#f9fafb', gridcolor: '#e5e7eb', zerolinecolor: '#e5e7eb', range: [Math.max(1, Math.floor(zMin)), Math.ceil(zMax)] },
+        aspectmode: 'cube',
+        camera: {
+          eye: { x: 1.5, y: 1.5, z: 1.2 }
+        }
+      },
+      margin: { l: 0, r: 0, t: 30, b: 0 },
+      hoverlabel: { bgcolor: '#111827', bordercolor: '#111827', font: { color: '#ffffff', size: 12 } }
+    };
+
+    Plotly.react('plot3d', data, layout, PLOT_CONFIG);
+  }
+
+  // Создаём/обновляем 2D контуры
+  function render2D(xs, ys, Z) {
+    const data = build2DContourData(xs, ys, Z, CONTOUR_LEVELS);
+
+    const layout = {
+      title: { text: 'Линии уровня F(X1, X2)', font: { size: 16 } },
+      uirevision: UI_REVISION_TOKEN,
+      xaxis: {
+        title: 'X1',
+        zeroline: false,
+        gridcolor: '#e5e7eb',
+        linecolor: '#e5e7eb',
+        mirror: true
+      },
+      yaxis: {
+        title: 'X2',
+        zeroline: false,
+        gridcolor: '#e5e7eb',
+        linecolor: '#e5e7eb',
+        mirror: true,
+        // Фиксируем одинаковые масштабы по осям для корректной формы эллипсов
+        scaleanchor: 'x',
+        scaleratio: 1
+      },
+      showlegend: false,
+      paper_bgcolor: '#ffffff',
+      plot_bgcolor: '#ffffff',
+      margin: { l: 40, r: 10, t: 30, b: 40 },
+      hovermode: 'closest',
+      hoverlabel: { bgcolor: '#111827', bordercolor: '#111827', font: { color: '#ffffff', size: 12 } }
+    };
+
+    Plotly.react('plot2d', data, layout, PLOT_CONFIG);
+  }
+
+  // Единая функция перерасчёта данных и перерисовки при изменении L
+  function updateAll(L) {
+    const { xs, ys, Z } = computeGrid(L, GRID_RESOLUTION);
+    render3D(xs, ys, Z);
+    render2D(xs, ys, Z);
+  }
+
+  // ==============================
+  // Инициализация
+  // ==============================
+
+  const slider = document.getElementById('rangeL');
+  const valL = document.getElementById('valL');
+  const valLR = document.getElementById('valLR');
+
+  // Начальная отрисовка
+  updateAll(INITIAL_L);
+
+  // Обработчик изменения слайдера L
+  let raf = null;
+  slider.addEventListener('input', () => {
+    const L = parseInt(slider.value, 10);
+    valL.textContent = String(L);
+    valLR.textContent = String(L);
+    slider.setAttribute('aria-valuenow', String(L));
+
+    // Лёгкое "троттлинг" через requestAnimationFrame,
+    // чтобы не пересчитывать слишком часто при быстром перетаскивании
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => updateAll(L));
+  });
+
+  // Отзывчивость при изменении размеров окна
+  window.addEventListener('resize', () => {
+    Plotly.Plots.resize('plot3d');
+    Plotly.Plots.resize('plot2d');
+  });
+
+  // ==============================
+  // Пояснения к ключевым местам (комментарии для разработчиков)
+  // ==============================
+
+  // 1) Уровни контуров (2D): см. массив CONTOUR_LEVELS — можно указать любые конкретные значения.
+  //    Для каждого уровня создаётся отдельный трейс с autocontour=false и start=end=уровень.
+  //
+  // 2) Диапазон и сетка: параметры INITIAL_L и GRID_RESOLUTION.
+  //    Сетка формируется функцией computeGrid(L, N) на равномерной сетке [-L, L].
+  //
+  // 3) Стиль и цветовая шкала: используем Viridis через константу COLOR_SCALE и включённую шкалу colorscale на 3D графике.
+  //
+  // 4) Проекция линий уровня на плоскость z=1 в 3D:
+  //    Свойство traces[0].contours.z.project.z = true рисует проекции контуров на плоскости z = z_min.
+  //    Для F(X1, X2) минимум равен 1 (при (0,0)), поэтому проекция автоматически оказывается на плоскости z=1.
+  //    Если вы измените функцию на другую, убедитесь, что z_min соответствует желаемой плоскости проекции.
+  //
+  // 5) Подсказки (hover): заданы через hovertemplate и показывают X1, X2 и F с двумя знаками после запятой.
+  //
+  // 6) Отзывчивый макет: два графика рядом на широких экранах (grid 1fr 1fr) и в столбик на узких (media query @max-width:900px).
+</script>
+</body>
+</html>
